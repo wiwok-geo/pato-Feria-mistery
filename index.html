@@ -1,0 +1,218 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+    <title>Mistery: ¡Pesca el Patito!</title>
+    <style>
+        body { text-align: center; font-family: 'Courier New', Courier, monospace; background: #a4e2fc; margin: 0; overflow: hidden; color: #333; }
+        #game-container { position: relative; width: 100vw; height: 100vh; background: linear-gradient(to bottom, #74ebd5, #9ecefa); cursor: crosshair; display: none; }
+        
+        /* Pantalla de inicio para coger la caña */
+        #start-screen { position: absolute; width: 100vw; height: 100vh; background: linear-gradient(to bottom, #ff4757, #ff6b81); display: flex; flex-direction: column; justify-content: center; align-items: center; z-index: 50; color: white; }
+        .booth { border: 8px double white; padding: 40px; border-radius: 20px; background: rgba(0,0,0,0.2); width: 80%; max-width: 400px; box-shadow: 0 10px 20px rgba(0,0,0,0.3); }
+        .rod-btn { font-size: 50px; background: #ffa502; border: none; padding: 20px; border-radius: 50%; cursor: pointer; margin-top: 20px; box-shadow: 0 6px #ff7f50; animation: bounce 1.5s infinite; }
+        
+        #ui { position: absolute; top: 0; width: 100%; background: #ff4757; color: white; padding: 10px 0; box-shadow: 0 4px 10px rgba(0,0,0,0.2); border-bottom: 5px solid #ff6b81; z-index: 10; }
+        #ui h1 { margin: 5px 0; font-size: 1.4em; text-shadow: 2px 2px #ff1f35; }
+        #counter { font-weight: bold; background: #ffa502; display: inline-block; padding: 5px 15px; border-radius: 20px; }
+
+        .duck { position: absolute; font-size: 45px; cursor: pointer; transition: transform 0.2s ease; user-select: none; z-index: 5; filter: drop-shadow(2px 4px 2px rgba(0,0,0,0.15)); }
+        
+        #message { display: none; position: absolute; top: 50%; left: 50%; transform: translate(-50%, -50%); background: white; color: #333; padding: 25px; border-radius: 20px; box-shadow: 0 0 30px rgba(0,0,0,0.3); z-index: 20; border: 6px solid #ffa502; width: 85%; }
+        .coordinates { font-size: 1.4em; color: #d32f2f; font-weight: bold; background: #f1f2f6; padding: 15px; border-radius: 10px; margin-bottom: 10px; border: 2px dashed #ff4757; }
+        
+        .main-btn { background: #ff4757; color: white; border: none; padding: 12px 25px; border-radius: 5px; cursor: pointer; font-size: 16px; margin-top: 15px; font-weight: bold; box-shadow: 0 4px #ff1f35; }
+        .main-btn:active { transform: translateY(4px); box-shadow: none; }
+        .label { font-size: 1em; color: #666; margin-bottom: 8px; text-transform: uppercase; font-weight: bold; }
+        .wave { position: absolute; background: rgba(255,255,255,0.2); height: 4px; border-radius: 2px; pointer-events: none; }
+
+        @keyframes bounce {
+            0%, 100% { transform: scale(1); }
+            50% { transform: scale(1.1); }
+        }
+    </style>
+</head>
+<body>
+
+<div id="start-screen">
+    <div class="booth">
+        <h2>🎯 FIRA WIWOK 🎯</h2>
+        <p style="font-size: 1.2em; margin-bottom: 25px;">¡Coge tu caña de pescar para empezar la atracción!</p>
+        <button class="rod-btn" onclick="startGame()">🎣</button>
+        <p style="margin-top: 15px;"><small>Sube el volumen de tu móvil 🔊</small></p>
+    </div>
+</div>
+
+<div id="game-container">
+    <div id="ui">
+        <h1>🎯 ELS WIWOK'S VAN DE PESCA 🎯</h1>
+        <div id="counter">Patitos con premio: 0 / 5</div>
+    </div>
+    
+    <div id="message">
+        <h2>¡ENHORABUENA! 👑🏆</h2>
+        <p>¡Has completado la atracción de la feria con éxito!</p>
+        
+        <div class="label">Coordenadas Finales del Caché:</div>
+        <div class="coordinates">N 41° 29,582' E 2° 10,169'</div>
+        
+        <p><small>¡Apunta las coordenadas antes de irte al punto cero!</small></p>
+        <button class="main-btn" onclick="location.reload()">Volver a jugar</button>
+    </div>
+</div>
+
+<script>
+    let caught = 0;
+    const totalDucksNeeded = 5; 
+    const container = document.getElementById('game-container');
+    const message = document.getElementById('message');
+    const counter = document.getElementById('counter');
+    const startScreen = document.getElementById('start-screen');
+    
+    // Sintetizador de audio integrado para música y efectos
+    let audioCtx = null;
+    let musicInterval = null;
+
+    function initAudio() {
+        audioCtx = new (window.AudioContext || window.webkitAudioContext)();
+    }
+
+    function playTone(freq, duration, type = 'sine', gainVal = 0.1) {
+        if (!audioCtx) return;
+        let osc = audioCtx.createOscillator();
+        let gainNode = audioCtx.createGain();
+        osc.type = type;
+        osc.frequency.setValueAtTime(freq, audioCtx.currentTime);
+        gainNode.gain.setValueAtTime(gainVal, audioCtx.currentTime);
+        gainNode.gain.exponentialRampToValueAtTime(0.00001, audioCtx.currentTime + duration);
+        osc.connect(gainNode);
+        gainNode.connect(audioCtx.destination);
+        osc.start();
+        osc.stop(audioCtx.currentTime + duration);
+    }
+
+    // Melodía tipo organillo de feria en bucle
+    function startFairMusic() {
+        const notes = [261.63, 293.66, 329.63, 349.23, 392.00, 349.23, 329.63, 293.66]; // Do Re Mi Fa Sol Fa Mi Re
+        let index = 0;
+        musicInterval = setInterval(() => {
+            playTone(notes[index], 0.25, 'triangle', 0.05);
+            index = (index + 1) % notes.length;
+        }, 300);
+    }
+
+    function playWinSound() {
+        playTone(523.25, 0.1, 'sine', 0.1);
+        setTimeout(() => playTone(659.25, 0.1, 'sine', 0.1), 80);
+        setTimeout(() => playTone(783.99, 0.1, 'sine', 0.1), 160);
+        setTimeout(() => playTone(1046.50, 0.3, 'sine', 0.1), 240);
+    }
+
+    function playFailSound() {
+        playTone(180, 0.4, 'sawtooth', 0.15);
+    }
+
+    function playVictoryFanfare() {
+        if(musicInterval) clearInterval(musicInterval);
+        const victoryNotes = [523.25, 523.25, 523.25, 523.25, 659.25, 587.33, 659.25, 783.99, 1046.50];
+        victoryNotes.forEach((note, i) => {
+            setTimeout(() => playTone(note, 0.4, 'square', 0.06), i * 200);
+        });
+    }
+
+    // Iniciar juego tras coger la caña
+    function startGame() {
+        initAudio();
+        startScreen.style.display = 'none';
+        container.style.display = 'block';
+        startFairMusic();
+        
+        // Crear patitos
+        for(let i = 0; i < 4; i++) {
+            setTimeout(spawnDuck, i * 600);
+        }
+    }
+
+    // Decoración de agua
+    for(let i=0; i<10; i++) {
+        let wave = document.createElement('div');
+        wave.className = 'wave';
+        wave.style.width = (Math.random() * 60 + 40) + 'px';
+        wave.style.left = (Math.random() * 90) + 'vw';
+        wave.style.top = (Math.random() * 80 + 15) + 'vh';
+        container.appendChild(wave);
+    }
+
+    function spawnDuck() {
+        if(caught >= totalDucksNeeded) return;
+        const duck = document.createElement('div');
+        duck.className = 'duck';
+        duck.innerHTML = '🦆';
+        
+        const goRight = Math.random() > 0.5;
+        let posX = goRight ? -60 : window.innerWidth + 60;
+        let posY = Math.random() * (window.innerHeight * 0.5) + (window.innerHeight * 0.25); 
+        
+        duck.style.top = posY + 'px';
+        duck.style.left = posX + 'px';
+        duck.style.transform = goRight ? 'scaleX(-1)' : 'scaleX(1)';
+        
+        container.appendChild(duck);
+
+        let speed = Math.random() * 1.8 + 1.2; 
+        const moveInterval = setInterval(() => {
+            if (goRight) {
+                posX += speed;
+                if (posX > window.innerWidth + 60) {
+                    clearInterval(moveInterval);
+                    duck.remove();
+                    spawnDuck(); 
+                }
+            } else {
+                posX -= speed;
+                if (posX < -60) {
+                    clearInterval(moveInterval);
+                    duck.remove();
+                    spawnDuck();
+                }
+            }
+            duck.style.left = posX + 'px';
+        }, 20);
+
+        duck.onclick = (e) => {
+            e.stopPropagation();
+            clearInterval(moveInterval);
+            
+            const hasPrize = Math.random() > 0.35;
+            
+            if (hasPrize) {
+                duck.innerHTML = '⭐'; 
+                playWinSound();
+                caught++;
+                counter.innerText = `Patitos con premio: ${caught} / ${totalDucksNeeded}`;
+            } else {
+                duck.innerHTML = '❌'; 
+                playFailSound();
+            }
+            
+            duck.style.transform = 'scale(0.5)';
+            duck.style.pointerEvents = 'none';
+            
+            setTimeout(() => {
+                duck.remove();
+                if (caught < totalDucksNeeded) {
+                    spawnDuck();
+                } else {
+                    clearInterval(musicInterval);
+                    document.querySelectorAll('.duck').forEach(d => d.remove());
+                    playVictoryFanfare();
+                    message.style.display = 'block';
+                }
+            }, 600);
+        };
+    }
+</script>
+
+</body>
+</html>
